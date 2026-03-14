@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Beam Earns Pro + Admin</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+body{
+  background:black;
+  color:white;
+  font-family:Arial;
+  text-align:center;
+  margin:0;
+  padding:0;
+}
+header{
+  background:#111;
+  padding:20px;
+  font-size:28px;
+  font-weight:bold;
+  color:#00ffc3;
+}
+.container{
+  padding:20px;
+}
+.card{
+  background:#111;
+  margin:15px auto;
+  padding:20px;
+  border-radius:10px;
+  max-width:500px;
+  box-shadow:0 0 10px #00ffcc;
+}
+input{
+  padding:10px;
+  margin:5px;
+  border-radius:6px;
+  border:none;
+  width:80%;
+}
+button{
+  padding:10px 20px;
+  margin:5px;
+  background:#00ffc3;
+  border:none;
+  border-radius:6px;
+  cursor:pointer;
+}
+button:hover{
+  background:#00cc99;
+}
+table{
+  width:100%;
+  border-collapse:collapse;
+  margin-top:15px;
+}
+th, td{
+  padding:8px;
+  border:1px solid #00ffcc;
+}
+footer{
+  background:#111;
+  padding:10px;
+  text-align:center;
+  margin-top:20px;
+  font-size:14px;
+}
+</style>
+</head>
+<body>
+
+<header>Beam Earns Pro + Admin</header>
+
+<div class="container">
+
+<!-- Auth Card -->
+<div id="auth" class="card">
+<h2>Login / Signup</h2>
+<input type="email" id="email" placeholder="Email"><br>
+<input type="password" id="password" placeholder="Password"><br>
+<button onclick="signup()">Signup</button>
+<button onclick="login()">Login</button>
+</div>
+
+<!-- Dashboard Card -->
+<div id="dashboard" class="card" style="display:none;">
+<h2>User Dashboard</h2>
+<p>Balance: $<span id="balance">0</span></p>
+
+<h3>Tasks</h3>
+<button onclick="task()">Complete Task (+$1)</button>
+
+<h3>Referral</h3>
+<p>Share this link and earn bonus:</p>
+<p id="ref" style="word-break:break-all;"></p>
+
+<h3>Withdraw</h3>
+<input id="method" placeholder="JazzCash / EasyPaisa"><br>
+<input id="number" placeholder="Account Number"><br>
+<button onclick="withdraw()">Request Withdraw</button>
+</div>
+
+<!-- Admin Panel -->
+<div id="adminPanel" class="card" style="display:none;">
+<h2>Admin Panel</h2>
+<h3>Withdraw Requests</h3>
+<table id="withdrawTable">
+<tr>
+<th>User ID</th><th>Method</th><th>Number</th><th>Status</th><th>Action</th>
+</tr>
+</table>
+
+<h3>Users List</h3>
+<table id="usersTable">
+<tr>
+<th>User ID</th><th>Balance</th><th>Referrals</th></tr>
+</table>
+</div>
+
+</div>
+
+<footer>© 2026 Beam Earns Pro</footer>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-analytics.js";
+
+// Firebase Config
+const firebaseConfig = {
+  apiKey: "AIzaSyAIqYQo2eqttrjpnOunW6nkf3yH8W37wu8",
+  authDomain: "beam-earns.firebaseapp.com",
+  projectId: "beam-earns",
+  storageBucket: "beam-earns.firebasestorage.app",
+  messagingSenderId: "150238044095",
+  appId: "1:150238044095:web:118519e008ac9f3ce3cb0a",
+  measurementId: "G-FQMCQ7VG77"
+};
+
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+const auth = getAuth();
+const db = getFirestore();
+
+// Admin Email (replace with your admin email)
+const adminEmail = "admin@example.com";
+
+// Signup
+window.signup = async function(){
+  let email=document.getElementById("email").value;
+  let pass=document.getElementById("password").value;
+  if(!email || !pass){ alert("Email/Password required"); return;}
+  let user = await createUserWithEmailAndPassword(auth,email,pass);
+  await setDoc(doc(db,"users",user.user.uid),{balance:0,referrals:0});
+  alert("Account Created!");
+}
+
+// Login
+window.login = async function(){
+  let email=document.getElementById("email").value;
+  let pass=document.getElementById("password").value;
+  if(!email || !pass){ alert("Email/Password required"); return;}
+  let user = await signInWithEmailAndPassword(auth,email,pass);
+
+  // Check if admin
+  if(email === adminEmail){
+    document.getElementById("auth").style.display="none";
+    document.getElementById("adminPanel").style.display="block";
+    loadAdminPanel();
+  } else {
+    loadDashboard(user.user.uid);
+  }
+}
+
+// User Dashboard
+async function loadDashboard(uid){
+  document.getElementById("auth").style.display="none";
+  document.getElementById("dashboard").style.display="block";
+
+  let refLink = "https://your-site.com/?ref="+uid;
+  document.getElementById("ref").innerText = refLink;
+
+  let data = await getDoc(doc(db,"users",uid));
+  document.getElementById("balance").innerText = data.data().balance;
+  window.uid = uid;
+
+  // Referral bonus
+  let urlParams = new URLSearchParams(window.location.search);
+  let refId = urlParams.get('ref');
+  if(refId && refId != uid){
+    let refUser = doc(db,"users",refId);
+    let refData = await getDoc(refUser);
+    let newRefBal = (refData.data().balance || 0)+1;
+    let refCount = (refData.data().referrals || 0)+1;
+    await updateDoc(refUser,{balance:newRefBal,referrals:refCount});
+  }
+}
+
+// Task Complete
+window.task = async function(){
+  let userRef = doc(db,"users",uid);
+  let snap = await getDoc(userRef);
+  let bal = snap.data().balance+1;
+  await updateDoc(userRef,{balance:bal});
+  document.getElementById("balance").innerText = bal;
+  alert("Task Completed! +$1 added");
+}
+
+// Withdraw Request
+window.withdraw = async function(){
+  let method = document.getElementById("method").value.trim();
+  let number = document.getElementById("number").value.trim();
+  if(!method || !number){ alert("Enter method and number"); return;}
+  await setDoc(doc(db,"withdraw_requests",Date.now().toString()),{
+    userId: uid, method, number, status:"pending", timestamp:new Date()
+  });
+  alert("Withdraw request sent!");
+}
+
+// Admin Panel
+async function loadAdminPanel(){
+  // Load withdraw requests
+  const withdrawTable = document.getElementById("withdrawTable");
+  withdrawTable.innerHTML = "<tr><th>User ID</th><th>Method</th><th>Number</th><th>Status</th><th>Action</th></tr>";
+  let withdraws = await getDocs(collection(db,"withdraw_requests"));
+  withdraws.forEach(w => {
+    let data = w.data();
+    let row = withdrawTable.insertRow();
+    row.insertCell(0).innerText = data.userId;
+    row.insertCell(1).innerText = data.method;
+    row.insertCell(2).innerText = data.number;
+    row.insertCell(3).innerText = data.status;
+    let actionCell = row.insertCell(4);
+    let approveBtn = document.createElement("button");
+    approveBtn.innerText="Approve";
+    approveBtn.onclick = async ()=>{ await updateDoc(doc(db,"withdraw_requests",w.id),{status:"approved"}); loadAdminPanel(); };
+    let rejectBtn = document.createElement("button");
+    rejectBtn.innerText="Reject";
+    rejectBtn.onclick = async ()=>{ await updateDoc(doc(db,"withdraw_requests",w.id),{status:"rejected"}); loadAdminPanel(); };
+    actionCell.appendChild(approveBtn);
+    actionCell.appendChild(rejectBtn);
+  });
+
+  // Load users list
+  const usersTable = document.getElementById("usersTable");
+  usersTable.innerHTML = "<tr><th>User ID</th><th>Balance</th><th>Referrals</th></tr>";
+  let users = await getDocs(collection(db,"users"));
+  users.forEach(u=>{
+    let data = u.data();
+    let row = usersTable.insertRow();
+    row.insertCell(0).innerText = u.id;
+    row.insertCell(1).innerText = data.balance;
+    row.insertCell(2).innerText = data.referrals || 0;
+  });
+}
+</script>
+
+</body>
+</html>
